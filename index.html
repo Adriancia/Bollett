@@ -4,9 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png" />
-  <meta name="theme-color" content="#1e293b" />
-  <link rel="manifest" href="./manifest.json" />
-  <title>Monitor Bollette Enel — v47</title>
+  <title>Monitor Bollette Enel — v46</title>
   <style>
     :root {
       --bg: #070d19;
@@ -255,27 +253,7 @@
   const DATA_KEY = 'enel_dashboard_v24';
   const CREDS_KEY = 'enel_creds_v24';
   const SERVER_SESSION_KEY = 'enel_server_session_v27';
-  const API_ENDPOINT_KEY = 'enel_api_base_url_v1';
-  // Sostituisci qui l'URL HTTPS del tuo backend Python (es. https://bollette-api.example.com)
-  const CONFIGURED_HTTPS_API = 'https://github.com/Adriancia/Bollet';
-  const SYNC_TIMEOUT_MS = 45000;
-
-  function resolveApiBase() {
-    try {
-      const saved = (localStorage.getItem(API_ENDPOINT_KEY) || '').trim();
-      if (saved) return saved.replace(/\/+$/, '');
-    } catch (err) {}
-    if (typeof window.BOLLETTE_API_URL === 'string' && window.BOLLETTE_API_URL.trim()) {
-      return window.BOLLETTE_API_URL.trim().replace(/\/+$/, '');
-    }
-    if (location.protocol === 'file:') return 'http://127.0.0.1:8080';
-    if (location.hostname.endsWith('.github.io')) {
-      return CONFIGURED_HTTPS_API.replace(/\/+$/, '');
-    }
-    return '';
-  }
-
-  const API_BASE = resolveApiBase();
+  const API_BASE = (location.protocol === 'file:') ? 'http://127.0.0.1:8080' : '';
   const DEFAULT_MOSSOTTI_CODES = 'IT012E00264469';
   const DEFAULT_BUDUA_CODES = '05260200165320, IT012E00834747';
   const ALLOWED_VIE = ['Mossotti', 'Budua'];
@@ -384,4 +362,255 @@
       const c = JSON.parse(localStorage.getItem(CREDS_KEY) || '{}');
       if (c.imapServer) document.getElementById('imapServer').value = c.imapServer;
       if (c.imapPort) document.getElementById('imapPort').value = c.imapPort;
-      if (c.mailUser) document.getElementById
+      if (c.mailUser) document.getElementById('mailUser').value = c.mailUser;
+      if (c.mailPass) document.getElementById('mailPass').value = c.mailPass;
+    } catch (err) {}
+  }
+
+  function loadCachedData() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(DATA_KEY) || '[]');
+      if (Array.isArray(raw)) {
+        data = raw.map(function (item, idx) {
+          const blob = [item.via, item.subject, item.pdfText, item.codice_fornitura].filter(Boolean).join(' ');
+          return Object.assign({}, item, {
+            id: item.id || (idx + 1),
+            via: normalizeAllowedVia(item.via, blob),
+            tipo: normalizeTipo(item.tipo),
+            consumo: Number(item.consumo) || 0,
+            costo: Number(item.costo) || 0,
+            periodo: isValidPeriodo(item.periodo) ? decodeHtml(item.periodo) : '-'
+          });
+        });
+      }
+    } catch (err) {}
+  }
+
+  async function loginMail() {
+    const server = document.getElementById('imapServer').value.trim();
+    const port = Number(document.getElementById('imapPort').value.trim()) || 993;
+    const user = document.getElementById('mailUser').value.trim();
+    const pass = document.getElementById('mailPass').value;
+    const btn = document.getElementById('btnAccedi');
+    if (!user || !pass) {
+      showStatus('Compila indirizzo Libero Mail e password.');
+      return;
+    }
+    saveCreds(true);
+    if (btn) btn.disabled = true;
+    setBadge('Caricamento...', false);
+    showStatus('Sincronizzazione IMAP in corso...');
+    try {
+      const res = await fetch(API_BASE + '/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imapServer: server,
+          imapPort: port,
+          mailUser: user,
+          mailPass: pass,
+          parsePdfAttachments: true,
+          includeSubfolders: includeSubfoldersNoTrash,
+          targetFolders: includeSubfoldersNoTrash ? ['INBOX', '/Telepass/Luce', '/Telepass/Gas'] : ['INBOX'],
+          excludeTrash: true,
+          mossottiCodes: parseCodes(DEFAULT_MOSSOTTI_CODES),
+          buduaCodes: parseCodes(DEFAULT_BUDUA_CODES)
+        })
+      });
+      const rawText = await res.text();
+      let out = {};
+      try {
+        out = JSON.parse(rawText);
+      } catch (err) {
+        throw new Error('Risposta non JSON (HTTP ' + res.status + '): ' + rawText.slice(0, 160));
+      }
+      if (!res.ok || !out.ok) {
+        throw new Error(out.error || ('Errore sync (HTTP ' + res.status + ')'));
+      }
+      if (out.sessionId) {
+        const prev = localStorage.getItem(SERVER_SESSION_KEY);
+        if (prev && prev !== out.sessionId && out.clearOnRestart) data = [];
+        localStorage.setItem(SERVER_SESSION_KEY, out.sessionId);
+      }
+      const extra = { mossotti: parseCodes(DEFAULT_MOSSOTTI_CODES), budua: parseCodes(DEFAULT_BUDUA_CODES) };
+      data = (out.records || []).map(function (item, idx) {
+        const blob = [item.via, item.subject, item.pdfText, item.codice_fornitura].filter(Boolean).join(' ');
+        const via = normalizeAllowedVia(extractVia(blob, extra), item.via);
+        return Object.assign({}, item, {
+          id: item.id || (idx + 1),
+          via: via,
+          tipo: normalizeTipo(item.tipo),
+          consumo: Number(item.consumo) || 0,
+          costo: Number(item.costo) || 0,
+          periodo: isValidPeriodo(item.periodo) ? decodeHtml(item.periodo) : '-'
+        });
+      });
+      try { localStorage.setItem(DATA_KEY, JSON.stringify(data)); } catch (err) {}
+      setBadge('Sincronizzato', true);
+      showStatus('Completato: ' + data.length + ' bollette caricate.');
+      render();
+    } catch (err) {
+      setBadge('Errore', false);
+      showStatus('Errore: ' + (err && err.message ? err.message : String(err)));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function toggleSubfolders() {
+    includeSubfoldersNoTrash = !includeSubfoldersNoTrash;
+    const b = document.getElementById('btnSubfolders');
+    b.textContent = includeSubfoldersNoTrash ? 'Sottocartelle: ON' : 'Sottocartelle: OFF';
+  }
+
+  function setViaSwitch(v) {
+    activeChartVia = ALLOWED_VIE.indexOf(v) !== -1 ? v : '';
+    document.getElementById('fVia').value = activeChartVia;
+    render();
+  }
+
+  function delRow(id) {
+    data = data.filter(function (r) { return r.id !== id; });
+    try { localStorage.setItem(DATA_KEY, JSON.stringify(data)); } catch (err) {}
+    render();
+  }
+
+  function exportCSV() {
+    const csv = 'Mese,Via,Tipo,Periodo,Consumo,Costo\n' + data.map(function (r) {
+      return [r.mese, '"' + (r.via || '') + '"', r.tipo, '"' + (r.periodo || '') + '"', r.consumo, r.costo].join(',');
+    }).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'bollette-enel.csv';
+    a.click();
+  }
+
+  function renderChart(filtered) {
+    const svg = document.getElementById('chart');
+    const months = Array.from(new Set(filtered.map(function (r) { return r.mese; }).filter(Boolean))).sort();
+    if (!months.length) {
+      svg.innerHTML = '<text x="360" y="150" text-anchor="middle" fill="#64748b" font-size="14">Nessun dato disponibile.</text>';
+      return;
+    }
+    const agg = function (t) {
+      return months.map(function (m) {
+        const rows = filtered.filter(function (r) { return r.mese === m && normalizeTipo(r.tipo) === t; });
+        const costo = rows.reduce(function (s, r) { return s + r.costo; }, 0);
+        const consumo = rows.reduce(function (s, r) { return s + r.consumo; }, 0);
+        return { costo: costo, ratio: consumo > 0 ? costo / consumo : 0 };
+      });
+    };
+    const luce = agg('Luce'), gas = agg('Gas');
+    const padL = 50, padR = 54, padT = 16, padB = 32, W = 720 - padL - padR, H = 290 - padT - padB;
+    const maxC = Math.max.apply(null, luce.map(function (x) { return x.costo; }).concat(gas.map(function (x) { return x.costo; }), [1]));
+    const maxR = Math.max.apply(null, luce.map(function (x) { return x.ratio; }).concat(gas.map(function (x) { return x.ratio; }), [0.1]));
+    const x = function (i) { return months.length > 1 ? padL + (i * W) / (months.length - 1) : padL + W / 2; };
+    const yC = function (v) { return padT + H - (v / maxC) * H; };
+    const yR = function (v) { return padT + H - (v / maxR) * H; };
+    let g = '';
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (H / 4) * i;
+      g += '<line x1="' + padL + '" y1="' + y + '" x2="' + (padL + W) + '" y2="' + y + '" stroke="#1e293b" />';
+      g += '<text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end" fill="#f97316" font-size="11">' + (maxR * (1 - i / 4)).toFixed(2) + '</text>';
+      g += '<text x="' + (padL + W + 6) + '" y="' + (y + 4) + '" fill="#38bdf8" font-size="11">€' + Math.round(maxC * (1 - i / 4)) + '</text>';
+    }
+    months.forEach(function (m, i) {
+      g += '<text x="' + x(i) + '" y="' + (padT + H + 20) + '" text-anchor="middle" fill="#94a3b8" font-size="11">' + m.slice(2) + '</text>';
+    });
+    const line = function (arr, k, fn, col, dash) {
+      const pts = arr.map(function (s, i) { return s[k] > 0 ? (x(i).toFixed(1) + ',' + fn(s[k]).toFixed(1)) : null; }).filter(Boolean);
+      return pts.length > 1 ? '<polyline fill="none" stroke="' + col + '" stroke-width="2.5" ' + (dash ? 'stroke-dasharray="6 4"' : '') + ' points="' + pts.join(' ') + '" />' : '';
+    };
+    svg.innerHTML = g + line(luce, 'costo', yC, '#facc15', true) + line(luce, 'ratio', yR, '#f97316', false) + line(gas, 'costo', yC, '#2563eb', true) + line(gas, 'ratio', yR, '#38bdf8', false);
+  }
+
+  function render() {
+    const fVia = document.getElementById('fVia');
+    const cur = ALLOWED_VIE.indexOf(fVia.value) !== -1 ? fVia.value : '';
+    fVia.innerHTML = '<option value="">Tutte le vie</option>' + ALLOWED_VIE.map(function (v) {
+      return '<option value="' + v + '">' + v + '</option>';
+    }).join('');
+    fVia.value = cur;
+    activeChartVia = cur;
+    document.getElementById('viaSwitch').innerHTML = [''].concat(ALLOWED_VIE).map(function (v) {
+      const act = activeChartVia === v ? ' active' : '';
+      return '<button type="button" class="via-btn' + act + '" data-via="' + v + '">' + (v || 'Tutte le vie') + '</button>';
+    }).join('');
+    const fTipo = document.getElementById('fTipo').value;
+    const fDa = document.getElementById('fDaData').value;
+    const fA = document.getElementById('fAData').value;
+    const filtered = data.filter(function (r) {
+      const via = normalizeAllowedVia(r.via, [r.subject, r.pdfText].filter(Boolean).join(' '));
+      if (fVia.value && via !== fVia.value) return false;
+      if (fTipo && normalizeTipo(r.tipo) !== fTipo) return false;
+      if (fDa || fA) {
+        const iso = getRecordDateIso(r);
+        if (iso && ((fDa && iso < fDa) || (fA && iso > fA))) return false;
+      }
+      return true;
+    });
+    const totC = filtered.reduce(function (s, r) { return s + r.consumo; }, 0);
+    const totE = filtered.reduce(function (s, r) { return s + r.costo; }, 0);
+    const unit = fTipo === 'Gas' ? 'Smc' : 'kWh';
+    document.getElementById('kpis').innerHTML =
+      '<div><span>Spesa totale</span><strong>€ ' + totE.toFixed(2) + '</strong></div>' +
+      '<div><span>Consumo tot.</span><strong style="color:#38bdf8">' + totC.toFixed(2) + ' ' + unit + '</strong></div>' +
+      '<div><span>Rapporto medio</span><strong style="color:#f59e0b">' + (totC > 0 ? '€ ' + (totE / totC).toFixed(2) + '/' + unit : '-') + '</strong></div>';
+    document.getElementById('countRows').textContent = filtered.length;
+    document.getElementById('rows').innerHTML = filtered.length ? filtered.map(function (r) {
+      const u = normalizeTipo(r.tipo) === 'Luce' ? 'kWh' : 'Smc';
+      const ratio = r.consumo > 0 ? '€ ' + (r.costo / r.consumo).toFixed(2) : '-';
+      const viaLabel = normalizeAllowedVia(r.via, [r.subject, r.pdfText].filter(Boolean).join(' ')) || '-';
+      return '<tr><td>' + (r.mese || '-') + '</td><td>' + viaLabel + '</td><td><span class="tag tag-' + normalizeTipo(r.tipo) + '">' + normalizeTipo(r.tipo) + '</span></td><td>' + (r.periodo || '-') + '</td><td>' + r.consumo.toFixed(2) + ' ' + u + '</td><td>€ ' + r.costo.toFixed(2) + '</td><td><b>' + ratio + '</b></td><td><button type="button" class="danger-sm" data-del="' + r.id + '">✕</button></td></tr>';
+    }).join('') : '<tr><td colspan="8" class="empty">Nessuna bolletta trovata.</td></tr>';
+    renderChart(filtered);
+  }
+
+  window.saveCreds = saveCreds;
+  window.openDatePicker = openDatePicker;
+  window.clearDateFilters = clearDateFilters;
+  window.toggleSubfolders = toggleSubfolders;
+  window.exportCSV = exportCSV;
+  window.delRow = delRow;
+  window.setViaSwitch = setViaSwitch;
+  window.loginMail = loginMail;
+  window.render = render;
+
+  window.addEventListener('error', function (ev) {
+    showStatus('Errore JS: ' + (ev && ev.message ? ev.message : 'sconosciuto'));
+  });
+  window.addEventListener('unhandledrejection', function (ev) {
+    const reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : 'promise rifiutata';
+    showStatus('Errore async: ' + reason);
+  });
+
+  document.getElementById('btnSaveCreds').addEventListener('click', function () { saveCreds(false); });
+  document.getElementById('btnAccedi').addEventListener('click', loginMail);
+  document.getElementById('btnSync').addEventListener('click', loginMail);
+  document.getElementById('btnSubfolders').addEventListener('click', toggleSubfolders);
+  document.getElementById('btnClearDates').addEventListener('click', clearDateFilters);
+  document.getElementById('btnExportCsv').addEventListener('click', exportCSV);
+  document.getElementById('fVia').addEventListener('change', render);
+  document.getElementById('fTipo').addEventListener('change', render);
+  document.getElementById('fDaData').addEventListener('change', render);
+  document.getElementById('fAData').addEventListener('change', render);
+
+  document.querySelectorAll('.date-picker-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () { openDatePicker(btn.getAttribute('data-picker')); });
+  });
+  document.getElementById('viaSwitch').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('[data-via]');
+    if (btn) setViaSwitch(btn.getAttribute('data-via'));
+  });
+  document.getElementById('rows').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('[data-del]');
+    if (btn) delRow(Number(btn.getAttribute('data-del')));
+  });
+
+  loadCreds();
+  loadCachedData();
+  render();
+})();
+</script>
+</body>
+</html>
