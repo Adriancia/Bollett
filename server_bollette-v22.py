@@ -88,7 +88,7 @@ except Exception:
 HTML_FILE = "dashboard-bollette-mobile-v46.html"
 PORT = 8080
 SESSION_ID = uuid.uuid4().hex[:12]
-ALLOWED_ORIGIN = os.environ.get("BOLLETTE_ALLOWED_ORIGIN", "https://adriancia.github.io")
+ALLOWED_ORIGIN = os.environ.get("BOLLETTE_ALLOWED_ORIGIN", "https://adriancia.github.io/Bollett")
 
 DEFAULT_SUBJECT_KEYWORDS = [
     "La nuova Bolletta Web",
