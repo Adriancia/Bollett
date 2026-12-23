@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="theme-color" content="#1e293b" />
+  <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png" />
-  <title>Monitor Bollette Enel — v46</title>
+  <title>Monitor Bollette Enel — v47</title>
   <style>
     :root {
       --bg: #070d19;
@@ -253,7 +255,27 @@
   const DATA_KEY = 'enel_dashboard_v24';
   const CREDS_KEY = 'enel_creds_v24';
   const SERVER_SESSION_KEY = 'enel_server_session_v27';
-  const API_BASE = (location.protocol === 'file:') ? 'http://127.0.0.1:8080' : '';
+  const API_ENDPOINT_KEY = 'enel_api_base_url_v1';
+  // Sostituisci con l'URL HTTPS reale del tuo backend Python (senza barra finale)
+  const CONFIGURED_HTTPS_API = 'http://localhost:8080';
+  const SYNC_TIMEOUT_MS = 45000;
+
+  function resolveApiBase() {
+    try {
+      const saved = (localStorage.getItem(API_ENDPOINT_KEY) || '').trim();
+      if (saved) return saved.replace(/\/+$/, '');
+    } catch (err) {}
+    if (typeof window.BOLLETTE_API_URL === 'string' && window.BOLLETTE_API_URL.trim()) {
+      return window.BOLLETTE_API_URL.trim().replace(/\/+$/, '');
+    }
+    if (location.protocol === 'file:') return 'http://127.0.0.1:8080';
+    if (location.hostname.endsWith('.github.io')) {
+      return CONFIGURED_HTTPS_API.replace(/\/+$/, '');
+    }
+    return '';
+  }
+
+  const API_BASE = resolveApiBase();
   const DEFAULT_MOSSOTTI_CODES = 'IT012E00264469';
   const DEFAULT_BUDUA_CODES = '05260200165320, IT012E00834747';
   const ALLOWED_VIE = ['Mossotti', 'Budua'];
@@ -396,14 +418,21 @@
       showStatus('Compila indirizzo Libero Mail e password.');
       return;
     }
+    if (!API_BASE || API_BASE.indexOf('TUO-BACKEND-HTTPS') !== -1) {
+      showStatus('Configura CONFIGURED_HTTPS_API con l’URL HTTPS del backend Python.');
+      return;
+    }
     saveCreds(true);
     if (btn) btn.disabled = true;
     setBadge('Caricamento...', false);
-    showStatus('Sincronizzazione IMAP in corso...');
+    showStatus('Sincronizzazione IMAP in corso su ' + API_BASE + '...');
+    const ctrl = new AbortController();
+    const timer = setTimeout(function () { ctrl.abort(); }, SYNC_TIMEOUT_MS);
     try {
       const res = await fetch(API_BASE + '/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
         body: JSON.stringify({
           imapServer: server,
           imapPort: port,
@@ -451,8 +480,10 @@
       render();
     } catch (err) {
       setBadge('Errore', false);
-      showStatus('Errore: ' + (err && err.message ? err.message : String(err)));
+      const msg = (err && err.name === 'AbortError') ? 'Timeout sincronizzazione' : (err && err.message ? err.message : String(err));
+      showStatus('Errore: ' + msg);
     } finally {
+      clearTimeout(timer);
       if (btn) btn.disabled = false;
     }
   }
