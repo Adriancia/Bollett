@@ -1,8 +1,9 @@
-const CACHE_NAME = 'bollette-pwa-v1';
+const CACHE_NAME = 'bollette-pwa-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './bollette-api-config.js',
   './icon-192.png',
   './icon-512.png'
 ];
@@ -28,8 +29,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Le chiamate API verso il backend (/api/sync, /api/session) restano sempre in rete
-  if (url.pathname.startsWith('/api/') || event.request.method !== 'GET') {
+  // Non mettere in cache API o richieste cross-origin verso il backend
+  if (
+    event.request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/')
+  ) {
     return;
   }
 
