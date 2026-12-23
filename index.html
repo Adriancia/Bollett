@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Monitor Bollette Enel — v46</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --card: #111a2e;
+      --card-2: #0b1222;
+      --txt: #f8fafc;
+      --mut: #94a3b8;
+      --acc: #38bdf8;
+      --acc-2: #a855f7;
+      --ok: #22c55e;
+      --line: #22304a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 42%),
+        radial-gradient(circle at 92% 6%, rgba(168, 85, 247, 0.12), transparent 38%),
+        var(--bg);
+      color: var(--txt);
+      padding: 12px 12px 44px;
+      max-width: 780px;
+      margin-inline: auto;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(17, 26, 46, 0.96), rgba(15, 23, 42, 0.88));
+      border: 1px solid rgba(56, 189, 248, 0.24);
+    }
+    .header h1 {
+      font-size: 1.24rem;
+      margin: 0;
+      font-weight: 800;
+      background: linear-gradient(90deg, #f8fafc 0%, #7dd3fc 52%, #d8b4fe 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .header-sub { font-size: 0.7rem; color: var(--mut); }
+    .badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--acc);
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      white-space: nowrap;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 13px;
+      margin-bottom: 12px;
+    }
+    details.card summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    details.card summary::-webkit-details-marker { display: none; }
+    details.card summary::after { content: "▾"; color: var(--mut); }
+    details.card .details-body { margin-top: 12px; }
+    h2 { font-size: 0.9rem; margin: 0 0 10px; color: var(--mut); font-weight: 600; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    label { font-size: 0.73rem; color: var(--mut); display: block; margin-bottom: 4px; }
+    .date-picker-box { position: relative; display: flex; align-items: center; }
+    .date-picker-box input[type="date"] { padding-right: 36px; }
+    .date-picker-btn {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 26px;
+      margin: 0;
+      padding: 0;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--acc);
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--card-2);
+      color: var(--txt);
+      font-size: 0.9rem;
+      font-family: inherit;
+    }
+    button { background: var(--acc); color: #062133; font-weight: 700; border: none; margin-top: 10px; cursor: pointer; }
+    button.sec { background: #1e293b; color: var(--txt); border: 1px solid var(--line); font-weight: 600; margin-top: 0; }
+    button.ok { background: var(--ok); color: #052e16; margin-top: 0; }
+    button.danger-sm {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      padding: 4px 8px;
+      font-size: 0.75rem;
+      margin: 0;
+      width: auto;
+      border-radius: 8px;
+    }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .note {
+      font-size: 0.76rem;
+      color: var(--mut);
+      line-height: 1.45;
+      margin-top: 8px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--line);
+      padding: 9px 10px;
+      border-radius: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpi div { background: var(--card-2); border: 1px solid var(--line); padding: 10px 8px; border-radius: 11px; text-align: center; }
+    .kpi span { display: block; font-size: 0.69rem; color: var(--mut); margin-bottom: 3px; }
+    .kpi strong { font-size: 0.98rem; color: var(--ok); }
+    .via-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+    .via-btn {
+      width: auto; margin: 0; padding: 6px 12px; font-size: 0.78rem; font-weight: 600;
+      border-radius: 999px; border: 1px solid var(--line); background: var(--card-2); color: var(--mut);
+    }
+    .via-btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--acc); color: var(--acc); }
+    .chart-wrap { margin-top: 8px; background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px 4px; }
+    svg { width: 100%; height: 290px; display: block; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; min-width: 560px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    th { color: var(--mut); font-weight: 600; font-size: 0.72rem; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.68rem; font-weight: 600; }
+    .tag-Luce { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+    .tag-Gas { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    .empty { text-align: center; color: var(--mut); padding: 22px 10px; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Monitor Bollette Enel</h1>
+      <div class="header-sub">Consumi · Costi · Rapporto €/unità</div>
+    </div>
+    <span class="badge" id="connBadge">Locale / Offline</span>
+  </div>
+
+  <details class="card" id="accessPanel" open>
+    <summary>Parametri di accesso</summary>
+    <div class="details-body">
+      <div class="grid">
+        <div><label>Server IMAP</label><input id="imapServer" value="imapmail.libero.it" /></div>
+        <div><label>Porta SSL</label><input id="imapPort" type="number" value="993" /></div>
+        <div style="grid-column: span 2;"><label>Indirizzo Libero Mail</label><input id="mailUser" type="email" autocomplete="username" /></div>
+        <div style="grid-column: span 2;"><label>Password</label><input id="mailPass" type="password" autocomplete="current-password" /></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="sec" id="btnSaveCreds">Salva parametri</button>
+        <button type="button" class="ok" id="btnAccedi">Accedi</button>
+      </div>
+      <div id="loginStatus" class="note" style="display:none;"></div>
+    </div>
+  </details>
+
+  <details class="card" id="filtersPanel">
+    <summary>Filtri Dashboard</summary>
+    <div class="details-body">
+      <div class="grid">
+        <div>
+          <label>Via del contratto</label>
+          <select id="fVia">
+            <option value="">Tutte le vie</option>
+            <option value="Mossotti">Mossotti</option>
+            <option value="Budua">Budua</option>
+          </select>
+        </div>
+        <div>
+          <label>Tipologia</label>
+          <select id="fTipo">
+            <option value="">Tutte</option>
+            <option value="Luce">Luce</option>
+            <option value="Gas">Gas</option>
+          </select>
+        </div>
+        <div>
+          <label>Da data</label>
+          <div class="date-picker-box">
+            <input id="fDaData" type="date" />
+            <button type="button" class="date-picker-btn" data-picker="fDaData">📅</button>
+          </div>
+        </div>
+        <div>
+          <label>A data</label>
+          <div class="date-picker-box">
+            <input id="fAData" type="date" />
+            <button type="button" class="date-picker-btn" data-picker="fAData">📅</button>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" class="sec" id="btnExportCsv">Esporta CSV</button>
+        <button type="button" class="sec" id="btnSync">Sincronizza ora</button>
+      </div>
+      <div class="actions">
+        <button type="button" class="sec" id="btnSubfolders">Sottocartelle: OFF</button>
+        <button type="button" class="sec" id="btnClearDates">Pulisci date</button>
+      </div>
+    </div>
+  </details>
+
+  <div class="card">
+    <div class="kpi" id="kpis"></div>
+    <div class="via-switch" id="viaSwitch"></div>
+    <div class="chart-wrap"><svg id="chart" viewBox="0 0 720 290" preserveAspectRatio="none"></svg></div>
+  </div>
+
+  <div class="card">
+    <h2>Dettaglio bollette (<span id="countRows">0</span>)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Mese</th><th>Via</th><th>Tipo</th><th>Periodo</th><th>Consumo</th><th>Costo €</th><th>€/unità</th><th></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const DATA_KEY = 'enel_dashboard_v24';
+  const CREDS_KEY = 'enel_creds_v24';
+  const SERVER_SESSION_KEY = 'enel_server_session_v27';
+  const API_BASE = (location.protocol === 'file:') ? 'http://127.0.0.1:8080' : '';
+  const DEFAULT_MOSSOTTI_CODES = 'IT012E00264469';
+  const DEFAULT_BUDUA_CODES = '05260200165320, IT012E00834747';
+  const ALLOWED_VIE = ['Mossotti', 'Budua'];
+  let data = [];
+  let activeChartVia = '';
+  let includeSubfoldersNoTrash = false;
+
+  function showStatus(msg) {
+    const panel = document.getElementById('accessPanel');
+    const st = document.getElementById('loginStatus');
+    if (panel) panel.open = true;
+    if (st) {
+      st.style.display = 'block';
+      st.textContent = msg;
+    }
+  }
+
+  function openDatePicker(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (typeof el.showPicker === 'function') {
+      try { el.showPicker(); return; } catch (err) {}
+    }
+    el.focus();
+    try { el.click(); } catch (err) {}
+  }
+
+  function clearDateFilters() {
+    document.getElementById('fDaData').value = '';
+    document.getElementById('fAData').value = '';
+    render();
+  }
+
+  function decodeHtml(s) {
+    const ta = document.createElement('textarea');
+    ta.innerHTML = String(s || '');
+    return ta.value.replace(/\u00a0/g, ' ').trim();
+  }
+
+  function isValidPeriodo(s) {
+    const v = decodeHtml(s).toLowerCase();
+    return Boolean(v) && !['-', '--', 'n/d', 'nd', 'none', 'null', 'nan'].includes(v);
+  }
+
+  function parseCodes(raw) {
+    return String(raw || '').split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+  }
+
+  function normalizeTipo(t) {
+    const s = String(t || '').toLowerCase();
+    return (s.includes('gas') || s.includes('smc')) ? 'Gas' : 'Luce';
+  }
+
+  function extractVia(text, extra) {
+    const c = String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.includes('05260200165320') || c.includes('IT012E00834747')) return 'Budua';
+    if (c.includes('IT012E00264469')) return 'Mossotti';
+    const mCodes = (extra && extra.mossotti) || [];
+    const bCodes = (extra && extra.budua) || [];
+    if (mCodes.some(function (k) { return c.includes(k.replace(/[^A-Z0-9]/g, '')); })) return 'Mossotti';
+    if (bCodes.some(function (k) { return c.includes(k.replace(/[^A-Z0-9]/g, '')); })) return 'Budua';
+    if (/mossott/i.test(text || '')) return 'Mossotti';
+    if (/budua/i.test(text || '')) return 'Budua';
+    return '';
+  }
+
+  function normalizeAllowedVia(value, fallbackText) {
+    const direct = String(value || '').trim();
+    if (ALLOWED_VIE.indexOf(direct) !== -1) return direct;
+    const matched = extractVia(direct || fallbackText || '');
+    return ALLOWED_VIE.indexOf(matched) !== -1 ? matched : '';
+  }
+
+  function getRecordDateIso(r) {
+    if (r.data_mail) {
+      const d = new Date(r.data_mail);
+      if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      const m = String(r.data_mail).match(/(\d{2})[\/\-](\d{2})[\/\-](20\d{2})/);
+      if (m) return m[3] + '-' + m[2] + '-' + m[1];
+    }
+    return (r.mese && /^\d{4}-\d{2}$/.test(r.mese)) ? (r.mese + '-15') : '';
+  }
+
+  function setBadge(text, ok) {
+    const b = document.getElementById('connBadge');
+    b.textContent = text;
+    b.style.background = ok ? 'rgba(34, 197, 94, 0.16)' : 'rgba(56, 189, 248, 0.14)';
+    b.style.color = ok ? '#86efac' : '#38bdf8';
+  }
+
+  function saveCreds(silent) {
+    const payload = {
+      imapServer: document.getElementById('imapServer').value.trim(),
+      imapPort: document.getElementById('imapPort').value.trim(),
+      mailUser: document.getElementById('mailUser').value.trim(),
+      mailPass: document.getElementById('mailPass').value
+    };
+    try {
+      localStorage.setItem(CREDS_KEY, JSON.stringify(payload));
+    } catch (err) {}
+    if (!silent) showStatus('Parametri salvati in locale.');
+  }
+
+  function loadCreds() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CREDS_KEY) || '{}');
+      if (c.imapServer) document.getElementById('imapServer').value = c.imapServer;
+      if (c.imapPort) document.getElementById('imapPort').value = c.imapPort;
+      if (c.mailUser) document.getElementById('mailUser').value = c.mailUser;
+      if (c.mailPass) document.getElementById('mailPass').value = c.mailPass;
+    } catch (err) {}
+  }
+
+  function loadCachedData() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(DATA_KEY) || '[]');
+      if (Array.isArray(raw)) {
+        data = raw.map(function (item, idx) {
+          const blob = [item.via, item.subject, item.pdfText, item.codice_fornitura].filter(Boolean).join(' ');
+          return Object.assign({}, item, {
+            id: item.id || (idx + 1),
+            via: normalizeAllowedVia(item.via, blob),
+            tipo: normalizeTipo(item.tipo),
+            consumo: Number(item.consumo) || 0,
+            costo: Number(item.costo) || 0,
+            periodo: isValidPeriodo(item.periodo) ? decodeHtml(item.periodo) : '-'
+          });
+        });
+      }
+    } catch (err) {}
+  }
+
+  async function loginMail() {
+    const server = document.getElementById('imapServer').value.trim();
+    const port = Number(document.getElementById('imapPort').value.trim()) || 993;
+    const user = document.getElementById('mailUser').value.trim();
+    const pass = document.getElementById('mailPass').value;
+    const btn = document.getElementById('btnAccedi');
+    if (!user || !pass) {
+      showStatus('Compila indirizzo Libero Mail e password.');
+      return;
+    }
+    saveCreds(true);
+    if (btn) btn.disabled = true;
+    setBadge('Caricamento...', false);
+    showStatus('Sincronizzazione IMAP in corso...');
+    try {
+      const res = await fetch(API_BASE + '/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imapServer: server,
+          imapPort: port,
+          mailUser: user,
+          mailPass: pass,
+          parsePdfAttachments: true,
+          includeSubfolders: includeSubfoldersNoTrash,
+          targetFolders: includeSubfoldersNoTrash ? ['INBOX', '/Telepass/Luce', '/Telepass/Gas'] : ['INBOX'],
+          excludeTrash: true,
+          mossottiCodes: parseCodes(DEFAULT_MOSSOTTI_CODES),
+          buduaCodes: parseCodes(DEFAULT_BUDUA_CODES)
+        })
+      });
+      const rawText = await res.text();
+      let out = {};
+      try {
+        out = JSON.parse(rawText);
+      } catch (err) {
+        throw new Error('Risposta non JSON (HTTP ' + res.status + '): ' + rawText.slice(0, 160));
+      }
+      if (!res.ok || !out.ok) {
+        throw new Error(out.error || ('Errore sync (HTTP ' + res.status + ')'));
+      }
+      if (out.sessionId) {
+        const prev = localStorage.getItem(SERVER_SESSION_KEY);
+        if (prev && prev !== out.sessionId && out.clearOnRestart) data = [];
+        localStorage.setItem(SERVER_SESSION_KEY, out.sessionId);
+      }
+      const extra = { mossotti: parseCodes(DEFAULT_MOSSOTTI_CODES), budua: parseCodes(DEFAULT_BUDUA_CODES) };
+      data = (out.records || []).map(function (item, idx) {
+        const blob = [item.via, item.subject, item.pdfText, item.codice_fornitura].filter(Boolean).join(' ');
+        const via = normalizeAllowedVia(extractVia(blob, extra), item.via);
+        return Object.assign({}, item, {
+          id: item.id || (idx + 1),
+          via: via,
+          tipo: normalizeTipo(item.tipo),
+          consumo: Number(item.consumo) || 0,
+          costo: Number(item.costo) || 0,
+          periodo: isValidPeriodo(item.periodo) ? decodeHtml(item.periodo) : '-'
+        });
+      });
+      try { localStorage.setItem(DATA_KEY, JSON.stringify(data)); } catch (err) {}
+      setBadge('Sincronizzato', true);
+      showStatus('Completato: ' + data.length + ' bollette caricate.');
+      render();
+    } catch (err) {
+      setBadge('Errore', false);
+      showStatus('Errore: ' + (err && err.message ? err.message : String(err)));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function toggleSubfolders() {
+    includeSubfoldersNoTrash = !includeSubfoldersNoTrash;
+    const b = document.getElementById('btnSubfolders');
+    b.textContent = includeSubfoldersNoTrash ? 'Sottocartelle: ON' : 'Sottocartelle: OFF';
+  }
+
+  function setViaSwitch(v) {
+    activeChartVia = ALLOWED_VIE.indexOf(v) !== -1 ? v : '';
+    document.getElementById('fVia').value = activeChartVia;
+    render();
+  }
+
+  function delRow(id) {
+    data = data.filter(function (r) { return r.id !== id; });
+    try { localStorage.setItem(DATA_KEY, JSON.stringify(data)); } catch (err) {}
+    render();
+  }
+
+  function exportCSV() {
+    const csv = 'Mese,Via,Tipo,Periodo,Consumo,Costo\n' + data.map(function (r) {
+      return [r.mese, '"' + (r.via || '') + '"', r.tipo, '"' + (r.periodo || '') + '"', r.consumo, r.costo].join(',');
+    }).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'bollette-enel.csv';
+    a.click();
+  }
+
+  function renderChart(filtered) {
+    const svg = document.getElementById('chart');
+    const months = Array.from(new Set(filtered.map(function (r) { return r.mese; }).filter(Boolean))).sort();
+    if (!months.length) {
+      svg.innerHTML = '<text x="360" y="150" text-anchor="middle" fill="#64748b" font-size="14">Nessun dato disponibile.</text>';
+      return;
+    }
+    const agg = function (t) {
+      return months.map(function (m) {
+        const rows = filtered.filter(function (r) { return r.mese === m && normalizeTipo(r.tipo) === t; });
+        const costo = rows.reduce(function (s, r) { return s + r.costo; }, 0);
+        const consumo = rows.reduce(function (s, r) { return s + r.consumo; }, 0);
+        return { costo: costo, ratio: consumo > 0 ? costo / consumo : 0 };
+      });
+    };
+    const luce = agg('Luce'), gas = agg('Gas');
+    const padL = 50, padR = 54, padT = 16, padB = 32, W = 720 - padL - padR, H = 290 - padT - padB;
+    const maxC = Math.max.apply(null, luce.map(function (x) { return x.costo; }).concat(gas.map(function (x) { return x.costo; }), [1]));
+    const maxR = Math.max.apply(null, luce.map(function (x) { return x.ratio; }).concat(gas.map(function (x) { return x.ratio; }), [0.1]));
+    const x = function (i) { return months.length > 1 ? padL + (i * W) / (months.length - 1) : padL + W / 2; };
+    const yC = function (v) { return padT + H - (v / maxC) * H; };
+    const yR = function (v) { return padT + H - (v / maxR) * H; };
+    let g = '';
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (H / 4) * i;
+      g += '<line x1="' + padL + '" y1="' + y + '" x2="' + (padL + W) + '" y2="' + y + '" stroke="#1e293b" />';
+      g += '<text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end" fill="#f97316" font-size="11">' + (maxR * (1 - i / 4)).toFixed(2) + '</text>';
+      g += '<text x="' + (padL + W + 6) + '" y="' + (y + 4) + '" fill="#38bdf8" font-size="11">€' + Math.round(maxC * (1 - i / 4)) + '</text>';
+    }
+    months.forEach(function (m, i) {
+      g += '<text x="' + x(i) + '" y="' + (padT + H + 20) + '" text-anchor="middle" fill="#94a3b8" font-size="11">' + m.slice(2) + '</text>';
+    });
+    const line = function (arr, k, fn, col, dash) {
+      const pts = arr.map(function (s, i) { return s[k] > 0 ? (x(i).toFixed(1) + ',' + fn(s[k]).toFixed(1)) : null; }).filter(Boolean);
+      return pts.length > 1 ? '<polyline fill="none" stroke="' + col + '" stroke-width="2.5" ' + (dash ? 'stroke-dasharray="6 4"' : '') + ' points="' + pts.join(' ') + '" />' : '';
+    };
+    svg.innerHTML = g + line(luce, 'costo', yC, '#facc15', true) + line(luce, 'ratio', yR, '#f97316', false) + line(gas, 'costo', yC, '#2563eb', true) + line(gas, 'ratio', yR, '#38bdf8', false);
+  }
+
+  function render() {
+    const fVia = document.getElementById('fVia');
+    const cur = ALLOWED_VIE.indexOf(fVia.value) !== -1 ? fVia.value : '';
+    fVia.innerHTML = '<option value="">Tutte le vie</option>' + ALLOWED_VIE.map(function (v) {
+      return '<option value="' + v + '">' + v + '</option>';
+    }).join('');
+    fVia.value = cur;
+    activeChartVia = cur;
+    document.getElementById('viaSwitch').innerHTML = [''].concat(ALLOWED_VIE).map(function (v) {
+      const act = activeChartVia === v ? ' active' : '';
+      return '<button type="button" class="via-btn' + act + '" data-via="' + v + '">' + (v || 'Tutte le vie') + '</button>';
+    }).join('');
+    const fTipo = document.getElementById('fTipo').value;
+    const fDa = document.getElementById('fDaData').value;
+    const fA = document.getElementById('fAData').value;
+    const filtered = data.filter(function (r) {
+      const via = normalizeAllowedVia(r.via, [r.subject, r.pdfText].filter(Boolean).join(' '));
+      if (fVia.value && via !== fVia.value) return false;
+      if (fTipo && normalizeTipo(r.tipo) !== fTipo) return false;
+      if (fDa || fA) {
+        const iso = getRecordDateIso(r);
+        if (iso && ((fDa && iso < fDa) || (fA && iso > fA))) return false;
+      }
+      return true;
+    });
+    const totC = filtered.reduce(function (s, r) { return s + r.consumo; }, 0);
+    const totE = filtered.reduce(function (s, r) { return s + r.costo; }, 0);
+    const unit = fTipo === 'Gas' ? 'Smc' : 'kWh';
+    document.getElementById('kpis').innerHTML =
+      '<div><span>Spesa totale</span><strong>€ ' + totE.toFixed(2) + '</strong></div>' +
+      '<div><span>Consumo tot.</span><strong style="color:#38bdf8">' + totC.toFixed(2) + ' ' + unit + '</strong></div>' +
+      '<div><span>Rapporto medio</span><strong style="color:#f59e0b">' + (totC > 0 ? '€ ' + (totE / totC).toFixed(2) + '/' + unit : '-') + '</strong></div>';
+    document.getElementById('countRows').textContent = filtered.length;
+    document.getElementById('rows').innerHTML = filtered.length ? filtered.map(function (r) {
+      const u = normalizeTipo(r.tipo) === 'Luce' ? 'kWh' : 'Smc';
+      const ratio = r.consumo > 0 ? '€ ' + (r.costo / r.consumo).toFixed(2) : '-';
+      const viaLabel = normalizeAllowedVia(r.via, [r.subject, r.pdfText].filter(Boolean).join(' ')) || '-';
+      return '<tr><td>' + (r.mese || '-') + '</td><td>' + viaLabel + '</td><td><span class="tag tag-' + normalizeTipo(r.tipo) + '">' + normalizeTipo(r.tipo) + '</span></td><td>' + (r.periodo || '-') + '</td><td>' + r.consumo.toFixed(2) + ' ' + u + '</td><td>€ ' + r.costo.toFixed(2) + '</td><td><b>' + ratio + '</b></td><td><button type="button" class="danger-sm" data-del="' + r.id + '">✕</button></td></tr>';
+    }).join('') : '<tr><td colspan="8" class="empty">Nessuna bolletta trovata.</td></tr>';
+    renderChart(filtered);
+  }
+
+  window.saveCreds = saveCreds;
+  window.openDatePicker = openDatePicker;
+  window.clearDateFilters = clearDateFilters;
+  window.toggleSubfolders = toggleSubfolders;
+  window.exportCSV = exportCSV;
+  window.delRow = delRow;
+  window.setViaSwitch = setViaSwitch;
+  window.loginMail = loginMail;
+  window.render = render;
+
+  window.addEventListener('error', function (ev) {
+    showStatus('Errore JS: ' + (ev && ev.message ? ev.message : 'sconosciuto'));
+  });
+  window.addEventListener('unhandledrejection', function (ev) {
+    const reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : 'promise rifiutata';
+    showStatus('Errore async: ' + reason);
+  });
+
+  document.getElementById('btnSaveCreds').addEventListener('click', function () { saveCreds(false); });
+  document.getElementById('btnAccedi').addEventListener('click', loginMail);
+  document.getElementById('btnSync').addEventListener('click', loginMail);
+  document.getElementById('btnSubfolders').addEventListener('click', toggleSubfolders);
+  document.getElementById('btnClearDates').addEventListener('click', clearDateFilters);
+  document.getElementById('btnExportCsv').addEventListener('click', exportCSV);
+  document.getElementById('fVia').addEventListener('change', render);
+  document.getElementById('fTipo').addEventListener('change', render);
+  document.getElementById('fDaData').addEventListener('change', render);
+  document.getElementById('fAData').addEventListener('change', render);
+
+  document.querySelectorAll('.date-picker-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () { openDatePicker(btn.getAttribute('data-picker')); });
+  });
+  document.getElementById('viaSwitch').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('[data-via]');
+    if (btn) setViaSwitch(btn.getAttribute('data-via'));
+  });
+  document.getElementById('rows').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('[data-del]');
+    if (btn) delRow(Number(btn.getAttribute('data-del')));
+  });
+
+  loadCreds();
+  loadCachedData();
+  render();
+})();
+</script>
+</body>
+</html>
